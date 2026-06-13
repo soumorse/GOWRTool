@@ -117,15 +117,11 @@ bool Texpack::ExportGnf(byte*& output, const uint64_t& hash, uint32_t& expSize)
 			fs.seekg(4, std::ios::cur);
 		}
 
-                fs.seekg(8, std::ios::cur);
-                uint32_t decSize = 0;
-                fs.read((char*)&decSize, sizeof(uint32_t));
-                fs.seekg(4, std::ios::cur);
-
-                std::vector<char> compressedData(len);
-		fs.read(compressedData.data(), len);
-
-                OodLZ_Decompress((uint8_t*)compressedData.data(), (size_t)len, (uint8_t*)(output + writeOff), (size_t)decSize, 1, 0, 0, NULL, 0, NULL, NULL, NULL, 0, 0);
+		fs.seekg(8, std::ios::cur);
+		uint32_t decSize = 0;
+		fs.read((char*)&decSize, sizeof(uint32_t));
+		fs.seekg(4, std::ios::cur);
+		fs.read((char*)(output + writeOff), decSize);
 
 		writeOff += decSize;
 	}
