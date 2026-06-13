@@ -876,6 +876,8 @@ int main(int argc, char* argv[])
 
     gamedir = gamedir / R"(exec\wad\pc_le)";
 
+    LoadLib();
+
     CommandLine cmmdParse = Init();
 
     if (cmmdParse.Parse(argc, argv))
