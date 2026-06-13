@@ -5,6 +5,7 @@
 #include "converter.h"
 #include "utils.h"
 #include <set>
+#include <cstring>
 
 Texpack::Texpack(const std::filesystem::path& filepath)
 {
@@ -125,6 +126,22 @@ bool Texpack::ExportGnf(byte*& output, const uint64_t& hash, uint32_t& expSize)
 
 		writeOff += decSize;
 	}
+
+	// The on-disk GNF is zero-padded up to the alignment boundary recorded in
+	// its header (fileSize). The block data only covers up to dataSize, so pad
+	// the reconstructed file out to fileSize or viewers read past the end.
+	uint32_t fileSize = 0;
+	std::memcpy(&fileSize, output + 0xC, sizeof(uint32_t));
+	if (fileSize > writeSize && fileSize - writeSize <= 0x10000)
+	{
+		byte* padded = new byte[fileSize];
+		std::memcpy(padded, output, writeSize);
+		std::memset(padded + writeSize, 0, fileSize - writeSize);
+		delete[] output;
+		output = padded;
+		writeSize = fileSize;
+	}
+
 	expSize = writeSize;
 	return true;
 }
