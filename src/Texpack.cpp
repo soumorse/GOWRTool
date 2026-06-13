@@ -82,13 +82,13 @@ bool Texpack::ExportGnf(byte*& output, const uint64_t& hash, uint32_t& expSize)
 	}
 	if (texblockInfos.size() < 1)
 		return false;
-	while (texblockInfos.front()->_nextSiblingBlockInfoOff != -1LL)
+	while (texblockInfos.back()->_nextSiblingBlockInfoOff != -1LL)
 	{
 		for (uint32_t i = 0; i < _blocksCount; i++)
 		{
-			if (texblockInfos.front()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
+			if (texblockInfos.back()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
 			{
-				texblockInfos.insert(texblockInfos.begin(), &_blockInfos[i]);
+				texblockInfos.push_back(&_blockInfos[i]);
 				break;
 			}
 		}
@@ -151,13 +151,13 @@ bool Texpack::SurveyFormats(std::set<std::tuple<int, int>> &types)
 		}
 		if (texblockInfos.size() < 1)
 			continue;
-		while (texblockInfos.front()->_nextSiblingBlockInfoOff != -1LL)
+		while (texblockInfos.back()->_nextSiblingBlockInfoOff != -1LL)
 		{
 			for (uint32_t i = 0; i < _blocksCount; i++)
 			{
-				if (texblockInfos.front()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
+				if (texblockInfos.back()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
 				{
-					texblockInfos.insert(texblockInfos.begin(), &_blockInfos[i]);
+					texblockInfos.push_back(&_blockInfos[i]);
 					break;
 				}
 			}
