@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "gnf.h"
 #include "converter.h"
+#include <cstring>
 #include <DirectXTex/DirectXTex.h>
 #include <DirectXTex/DirectXTexP.h>
 #include <DirectXTex/DDS.h>
@@ -403,6 +404,209 @@ size_t ConvertDDSToGnf(const byte* ddssrc,const size_t &ddssize, byte*& gnfout)
 		Gnf::Ps4::GnfImage::Swizzle(tempData, gnfImg.imageData.get() + gnfoff, tempw, temph, bpp, pixbl);
 		gnfoff += size;
 		delete[] tempData;
+	}
+
+	gnfImg.header.fileSize = gnfImg.header.dataSize + 0x100;
+	gnfImg.WriteImage(gnfout);
+
+	return gnfImg.header.fileSize;
+}
+size_t ConvertPs5GnfToPs4Gnf(const byte* gnfsrc, const size_t& gnfsize, byte*& gnfout)
+{
+	Gnf::Ps5::GnfImage ps5img;
+	ps5img.ReadImage(gnfsrc);
+
+	Gnf::Ps4::GnfImage gnfImg;
+
+	// Map the PS5 (Ragnarok) pixel format onto its PS4 (2018) equivalent. The
+	// PS5 enum folds the channel type into the format id, so split it back out.
+	switch (static_cast<Gnf::Ps5::Format>(ps5img.header.format))
+	{
+	case Gnf::Ps5::Format::Bc1_UNorm:
+	case Gnf::Ps5::Format::Bc1_Srgb:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC1;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc1_Srgb ? Gnf::Ps4::FormatType::FormatTypeSRGB : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc2_UNorm:
+	case Gnf::Ps5::Format::Bc2_Srgb:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC2;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc2_Srgb ? Gnf::Ps4::FormatType::FormatTypeSRGB : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc3_UNorm:
+	case Gnf::Ps5::Format::Bc3_Srgb:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC3;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc3_Srgb ? Gnf::Ps4::FormatType::FormatTypeSRGB : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc4_UNorm:
+	case Gnf::Ps5::Format::Bc4_SNorm:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC4;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc4_SNorm ? Gnf::Ps4::FormatType::FormatTypeSNorm : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc5_UNorm:
+	case Gnf::Ps5::Format::Bc5_SNorm:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC5;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc5_SNorm ? Gnf::Ps4::FormatType::FormatTypeSNorm : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc6_UFloat:
+	case Gnf::Ps5::Format::Bc6_SFloat:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC6;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc6_SFloat ? Gnf::Ps4::FormatType::FormatTypeSNorm : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	case Gnf::Ps5::Format::Bc7_UNorm:
+	case Gnf::Ps5::Format::Bc7_Srgb:
+		gnfImg.header.format = Gnf::Ps4::Format::FormatBC7;
+		gnfImg.header.formatType = static_cast<Gnf::Ps5::Format>(ps5img.header.format) == Gnf::Ps5::Format::Bc7_Srgb ? Gnf::Ps4::FormatType::FormatTypeSRGB : Gnf::Ps4::FormatType::FormatTypeUNorm;
+		break;
+	default:
+		throw std::exception("PS5 format not implemented!");
+		break;
+	}
+
+	uint32_t width = ps5img.header.width() + 1;
+	uint32_t height = ps5img.header.height + 1;
+	uint32_t mipLevels = ps5img.header.mipCnt + 1;
+	if (width < 1 || height < 1 || mipLevels < 1)
+		throw std::exception("Invalid Resolution and/or Mip");
+
+	gnfImg.header.width = width - 1;
+	gnfImg.header.height = height - 1;
+	gnfImg.header.mipmaps = mipLevels - 1;
+	gnfImg.header.userHash = ps5img.header.userHash;
+
+	switch (gnfImg.header.format)
+	{
+	case Gnf::Ps4::Format::FormatBC1:
+	case Gnf::Ps4::Format::FormatBC2:
+	case Gnf::Ps4::Format::FormatBC3:
+	case Gnf::Ps4::Format::FormatBC7:
+		gnfImg.header.destX = 4;
+		gnfImg.header.destY = 5;
+		gnfImg.header.destZ = 6;
+		gnfImg.header.destW = 7;
+		break;
+	case Gnf::Ps4::Format::FormatBC4:
+		gnfImg.header.destX = 4;
+		gnfImg.header.destY = 0;
+		gnfImg.header.destZ = 0;
+		gnfImg.header.destW = 1;
+		break;
+	case Gnf::Ps4::Format::FormatBC5:
+		gnfImg.header.destX = 4;
+		gnfImg.header.destY = 5;
+		gnfImg.header.destZ = 0;
+		gnfImg.header.destW = 1;
+		break;
+	case Gnf::Ps4::Format::FormatBC6:
+		gnfImg.header.destX = 4;
+		gnfImg.header.destY = 5;
+		gnfImg.header.destZ = 6;
+		gnfImg.header.destW = 1;
+		gnfImg.header.unk7 = 0xB6D;
+		gnfImg.header.unk9 = 0xA000;
+		break;
+	default:
+		throw std::exception("PS5 format not implemented!");
+		break;
+	}
+
+	uint16_t bpp = 8;
+	uint16_t pixbl = 4;
+	switch (gnfImg.header.format)
+	{
+	case Gnf::Ps4::Format::FormatBC1:
+	case Gnf::Ps4::Format::FormatBC4:
+		bpp = 4;
+		break;
+	case Gnf::Ps4::Format::FormatBC2:
+	case Gnf::Ps4::Format::FormatBC3:
+	case Gnf::Ps4::Format::FormatBC5:
+	case Gnf::Ps4::Format::FormatBC6:
+	case Gnf::Ps4::Format::FormatBC7:
+		bpp = 8;
+		break;
+	default:
+		throw std::exception("PS5 format not implemented!");
+		break;
+	}
+	uint32_t blockDataSize = pixbl * pixbl * bpp / 8; // bytes per compression block
+
+	uint32_t tempPitch = BitHacks::RoundUpTo2(width);
+	tempPitch = std::max<uint32_t>(tempPitch, 32);
+	gnfImg.header.pitch = tempPitch - 1;
+
+	gnfImg.header.dataSize = 0;
+	for (uint32_t i = 0; i < mipLevels; i++)
+	{
+		size_t w = std::max<size_t>(width >> i, 1);
+		size_t h = std::max<size_t>(height >> i, 1);
+
+		w = std::max<size_t>(w, pixbl);
+		h = std::max<size_t>(h, pixbl);
+		w = (w + (pixbl - 1)) & (~(pixbl - 1));
+		h = (h + (pixbl - 1)) & (~(pixbl - 1));
+
+		w = BitHacks::RoundUpTo2((uint32_t)w);
+		h = BitHacks::RoundUpTo2((uint32_t)h);
+		w = std::max<size_t>(w, 32);
+		h = std::max<size_t>(h, 32);
+
+		gnfImg.header.dataSize += uint32_t(w * h * bpp / 8);
+	}
+
+	gnfImg.imageData = std::make_shared<byte[]>(gnfImg.header.dataSize);
+	std::memset(gnfImg.imageData.get(), 0, gnfImg.header.dataSize);
+
+	size_t ps5off = 0;
+	size_t gnfoff = 0;
+	for (uint32_t i = 0; i < mipLevels; i++)
+	{
+		size_t w = std::max<size_t>(width >> i, 1);
+		size_t h = std::max<size_t>(height >> i, 1);
+
+		// block-aligned logical size of this mip
+		w = std::max<size_t>(w, pixbl);
+		h = std::max<size_t>(h, pixbl);
+		w = (w + (pixbl - 1)) & (~(pixbl - 1));
+		h = (h + (pixbl - 1)) & (~(pixbl - 1));
+
+		// PS5 stores each mip tightly (no tile padding), so its size matches the
+		// linear block-aligned size. Un-tile it back to a linear block layout.
+		size_t linearSize = (w / pixbl) * (h / pixbl) * blockDataSize;
+		byte* linear = new byte[linearSize];
+		std::memset(linear, 0, linearSize);
+		// Never read past the PS5 image data; leave any remaining mips zeroed.
+		if (ps5off + linearSize <= ps5img.header.dataSize)
+		{
+			Gnf::Ps5::GnfImage::UnSwizzle(ps5img.imageData.get() + ps5off, linear, (uint32_t)w, (uint32_t)h, pixbl, pixbl, blockDataSize);
+			ps5off += linearSize;
+		}
+
+		// Re-tile into the PS4 layout, padding the scanlines exactly like the
+		// existing DDS->GNF path does.
+		size_t tempw = BitHacks::RoundUpTo2((uint32_t)w);
+		size_t temph = BitHacks::RoundUpTo2((uint32_t)h);
+		tempw = std::max<size_t>(tempw, 32);
+		temph = std::max<size_t>(temph, 32);
+
+		size_t size = tempw * temph * bpp / 8;
+		byte* tempData = new byte[size];
+		std::memset(tempData, 0, size);
+
+		size_t scanLineSize = w * pixbl * bpp / 8;
+		size_t scanLineSizePadded = tempw * pixbl * bpp / 8;
+		size_t off1 = 0;
+		size_t off2 = 0;
+		for (uint32_t j = 0; j < (h / pixbl); j++)
+		{
+			memcpy(tempData + off2, linear + off1, scanLineSize);
+			off1 += scanLineSize;
+			off2 += scanLineSizePadded;
+		}
+
+		Gnf::Ps4::GnfImage::Swizzle(tempData, gnfImg.imageData.get() + gnfoff, (uint16_t)tempw, (uint16_t)temph, bpp, pixbl);
+		gnfoff += size;
+		delete[] tempData;
+		delete[] linear;
 	}
 
 	gnfImg.header.fileSize = gnfImg.header.dataSize + 0x100;
