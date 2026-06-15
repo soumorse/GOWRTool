@@ -163,7 +163,11 @@ namespace Gnf
 			return;
 		}
 
-		// Ported from ImageHeat/ReverseBox swizzle_morton_ps5._convert_morton_ps5.
+		// God of War Ragnarok (PS5) tiling. The surface is split into row-major
+		// tiles of 16x16 compression blocks (64x64 px for BC formats) and the
+		// blocks inside each tile are stored in Morton/Z-order. Tiled bytes are
+		// packed tightly, so partial edge tiles only consume their in-bounds
+		// blocks (sourceIndex only advances for blocks that exist).
 		// swizzleFlag == false un-tiles (src is tiled), true re-tiles (src is linear).
 		static void ConvertMortonPs5(const byte* src, byte* dst, uint32_t width, uint32_t height,
 			uint32_t blockWidth, uint32_t blockHeight, uint32_t blockDataSize, bool swizzleFlag)
@@ -172,64 +176,24 @@ namespace Gnf
 			uint32_t imgHeight = height / blockHeight;
 			uint32_t sourceIndex = 0;
 
-			if (blockWidth == 1 && blockHeight == 1)
+			const uint32_t tile = 16;
+			for (uint32_t ty = 0; ty < (imgHeight + tile - 1) / tile; ty++)
 			{
-				for (uint32_t y = 0; y < (imgHeight + 127) / 128; y++)
+				for (uint32_t tx = 0; tx < (imgWidth + tile - 1) / tile; tx++)
 				{
-					for (uint32_t x = 0; x < (imgWidth + 127) / 128; x++)
+					for (uint32_t k = 0; k < tile * tile; k++)
 					{
-						for (uint32_t t = 0; t < 512; t++)
+						int mortonIndex = Ps4::GnfImage::morton(k, tile, tile);
+						uint32_t localX = tx * tile + mortonIndex % tile;
+						uint32_t localY = ty * tile + mortonIndex / tile;
+						if (localX < imgWidth && localY < imgHeight)
 						{
-							int mortonIndex = Ps4::GnfImage::morton(t, 32, 16);
-							uint32_t dataX = mortonIndex % 32;
-							uint32_t dataY = mortonIndex / 32;
-							for (uint32_t i = 0; i < 32; i++)
-							{
-								uint32_t localX = x * 128 + dataX * 4 + i % 4;
-								uint32_t localY = y * 128 + (dataY * 8 + i / 4);
-								if (localX < imgWidth && localY < imgHeight)
-								{
-									uint32_t destinationIndex = blockDataSize * (localY * imgWidth + localX);
-									if (!swizzleFlag)
-										memcpy(dst + destinationIndex, src + sourceIndex, blockDataSize);
-									else
-										memcpy(dst + sourceIndex, src + destinationIndex, blockDataSize);
-									sourceIndex += blockDataSize;
-								}
-							}
-						}
-					}
-				}
-			}
-			else
-			{
-				uint32_t blockValue = blockDataSize == 4 ? 4 : (blockDataSize == 8 ? 2 : 1);
-				for (uint32_t y = 0; y < (imgHeight + 63) / 64; y++)
-				{
-					for (uint32_t x = 0; x < (imgWidth + 63) / 64; x++)
-					{
-						for (uint32_t t = 0; t < 256 / blockValue; t++)
-						{
-							int mortonIndex = Ps4::GnfImage::morton(t, 16, 16 / blockValue);
-							uint32_t dataX = mortonIndex / 16;
-							uint32_t dataY = mortonIndex % 16;
-							for (uint32_t i = 0; i < 16; i++)
-							{
-								for (uint32_t j = 0; j < blockValue; j++)
-								{
-									uint32_t localX = x * 64 + (dataX * 4 + i / 4) * blockValue + j;
-									uint32_t localY = y * 64 + dataY * 4 + i % 4;
-									if (localX < imgWidth && localY < imgHeight)
-									{
-										uint32_t destinationIndex = blockDataSize * (localY * imgWidth + localX);
-										if (!swizzleFlag)
-											memcpy(dst + destinationIndex, src + sourceIndex, blockDataSize);
-										else
-											memcpy(dst + sourceIndex, src + destinationIndex, blockDataSize);
-										sourceIndex += blockDataSize;
-									}
-								}
-							}
+							uint32_t destinationIndex = blockDataSize * (localY * imgWidth + localX);
+							if (!swizzleFlag)
+								memcpy(dst + destinationIndex, src + sourceIndex, blockDataSize);
+							else
+								memcpy(dst + sourceIndex, src + destinationIndex, blockDataSize);
+							sourceIndex += blockDataSize;
 						}
 					}
 				}
