@@ -142,6 +142,26 @@ bool Texpack::ExportGnf(byte*& output, const uint64_t& hash, uint32_t& expSize)
 		writeSize = fileSize;
 	}
 
+	// God of War Ragnarok textures are stored as PS5 GNFs whose image data uses
+	// the PS5 morton tiling. PS4-only GNF viewers can't untile that, so re-tile
+	// the texture into an equivalent PS4 GNF. If the format isn't handled, keep
+	// the original PS5 GNF rather than failing the export.
+	if (Gnf::IsPs5Gnf(output))
+	{
+		try
+		{
+			byte* ps4out = nullptr;
+			uint32_t ps4size = (uint32_t)ConvertPs5GnfToPs4Gnf(output, writeSize, ps4out);
+			delete[] output;
+			output = ps4out;
+			writeSize = ps4size;
+		}
+		catch (const std::exception&)
+		{
+			// leave the raw PS5 GNF in place
+		}
+	}
+
 	expSize = writeSize;
 	return true;
 }

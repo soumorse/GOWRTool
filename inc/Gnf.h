@@ -239,5 +239,32 @@ namespace Gnf
                 return width2 << 2 | width1;
             }
         };
+
+        class GnfImage
+        {
+        public:
+            Header header;
+            std::shared_ptr<byte[]> imageData;
+            GnfImage();
+            void ReadImage(const byte* file);
+            // Morton "PS5" tiling used by God of War Ragnarok textures.
+            // Ported from the ImageHeat/ReverseBox swizzle_morton_ps5 logic.
+            // blockWidth/blockHeight are pixels per compression block (4 for BC,
+            // 1 for linear formats); blockDataSize is bytes per block.
+            static void UnSwizzle(const byte* src, byte* dst, const uint32_t& width, const uint32_t& height,
+                const uint32_t& blockWidth, const uint32_t& blockHeight, const uint32_t& blockDataSize);
+            static void Swizzle(const byte* src, byte* dst, const uint32_t& width, const uint32_t& height,
+                const uint32_t& blockWidth, const uint32_t& blockHeight, const uint32_t& blockDataSize);
+        };
+    }
+
+    // A GNF written for the PS5 (God of War Ragnarok) stores 0x04 in the version
+    // byte at offset 0x08, whereas a PS4 (God of War 2018) GNF stores the low
+    // byte (0x02) of its unk1 field there. Used to pick the right de-tiler.
+    inline bool IsPs5Gnf(const byte* file)
+    {
+        return file != nullptr
+            && *reinterpret_cast<const uint32_t*>(file) == 0x20464E47U
+            && file[8] == 0x04;
     }
 }
