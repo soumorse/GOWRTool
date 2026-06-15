@@ -7,49 +7,6 @@
 #include <set>
 #include <cstring>
 
-namespace
-{
-	std::vector<Texpack::BlockInfo*> CollectTextureBlocks(
-		const Texpack::TexInfo* texInfo,
-		Texpack::BlockInfo* blockInfos,
-		uint64_t* blockInfoOffsets,
-		uint32_t blocksCount)
-	{
-		std::vector<Texpack::BlockInfo*> texblockInfos;
-		for (uint32_t i = 0; i < blocksCount; i++)
-		{
-			if (texInfo->_blockInfoOff == blockInfoOffsets[i])
-			{
-				texblockInfos.push_back(&blockInfos[i]);
-				break;
-			}
-		}
-		if (texblockInfos.empty())
-			return texblockInfos;
-
-		// _nextSiblingBlockInfoOff links forward to the next chunk; walk from the
-		// anchor block so the GNF header block stays first in the output.
-		uint32_t safety = blocksCount;
-		while (texblockInfos.back()->_nextSiblingBlockInfoOff != -1LL && safety-- > 0)
-		{
-			bool found = false;
-			for (uint32_t i = 0; i < blocksCount; i++)
-			{
-				if (texblockInfos.back()->_nextSiblingBlockInfoOff == blockInfoOffsets[i])
-				{
-					texblockInfos.push_back(&blockInfos[i]);
-					found = true;
-					break;
-				}
-			}
-			if (!found)
-				break;
-		}
-
-		return texblockInfos;
-	}
-}
-
 Texpack::Texpack(const std::filesystem::path& filepath)
 {
 	fs = ifstream(filepath.string(), ios::in | ios::binary);
@@ -114,10 +71,29 @@ bool Texpack::ExportGnf(byte*& output, const uint64_t& hash, uint32_t& expSize)
 	if (texInfo == nullptr)
 		return false;
 
-	std::vector<BlockInfo*> texblockInfos = CollectTextureBlocks(
-		texInfo, _blockInfos, _blockInfoOffsets, _blocksCount);
+	std::vector<BlockInfo*> texblockInfos;
+
+	for (uint32_t i = 0; i < _blocksCount; i++)
+	{
+		if (texInfo->_blockInfoOff == _blockInfoOffsets[i])
+		{
+			texblockInfos.push_back(&_blockInfos[i]);
+			break;
+		}
+	}
 	if (texblockInfos.size() < 1)
 		return false;
+	while (texblockInfos.front()->_nextSiblingBlockInfoOff != -1LL)
+	{
+		for (uint32_t i = 0; i < _blocksCount; i++)
+		{
+			if (texblockInfos.front()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
+			{
+				texblockInfos.insert(texblockInfos.begin(), &_blockInfos[i]);
+				break;
+			}
+		}
+	}
 	uint32_t writeSize = 0x100; //gnf Header
 	for (uint32_t i = 0; i < texblockInfos.size(); i++)
 	{
@@ -176,10 +152,29 @@ bool Texpack::SurveyFormats(std::set<std::tuple<int, int>> &types)
 	{ 
 		TexInfo* texInfo = &_texInfos[i];
 
-		std::vector<BlockInfo*> texblockInfos = CollectTextureBlocks(
-			texInfo, _blockInfos, _blockInfoOffsets, _blocksCount);
+		std::vector<BlockInfo*> texblockInfos;
+
+		for (uint32_t i = 0; i < _blocksCount; i++)
+		{
+			if (texInfo->_blockInfoOff == _blockInfoOffsets[i])
+			{
+				texblockInfos.push_back(&_blockInfos[i]);
+				break;
+			}
+		}
 		if (texblockInfos.size() < 1)
 			continue;
+		while (texblockInfos.front()->_nextSiblingBlockInfoOff != -1LL)
+		{
+			for (uint32_t i = 0; i < _blocksCount; i++)
+			{
+				if (texblockInfos.front()->_nextSiblingBlockInfoOff == _blockInfoOffsets[i])
+				{
+					texblockInfos.insert(texblockInfos.begin(), &_blockInfos[i]);
+					break;
+				}
+			}
+		}
 		Gnf::Ps5::Header hdr;
 
 		size_t ooof = (size_t(texblockInfos[0]->_blockOff) << 4) + 4;
